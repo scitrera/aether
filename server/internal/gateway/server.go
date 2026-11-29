@@ -493,6 +493,7 @@ func NewGatewayServer(sessions SessionManager, router MessageRouter, kvStore KVR
 	s.bgCancel = bgCancel
 	s.startWorkflowRequestSweeper(bgCtx)
 	s.startOfflineCacheEvictor(bgCtx)
+	s.startPolicyRetryScheduler(bgCtx)
 	// Disconnect reaper: connection-as-heartbeat enforcement. Worker stream
 	// closes mark tasks with disconnected_at; this reaper fails tasks whose
 	// grace window has elapsed without a reconnect. Multi-gateway safe —

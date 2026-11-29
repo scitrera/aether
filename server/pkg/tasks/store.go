@@ -452,11 +452,11 @@ func (s *TaskStore) CompleteTask(ctx context.Context, taskID string) error {
 // FailTask marks a task as failed and increments retry_count. When the task
 // carries a RetryPolicy AND the post-increment retry_count is still below
 // the policy's effective max attempts, FailTask also stamps next_retry_at
-// from ComputeNextRetryAt — the task waker will then re-pend the row at
-// that time. Tasks without a policy keep legacy behavior (no next_retry_at;
-// the existing gateway retry sweeper handles backoff separately).
+// from ComputeNextRetryAt. The opt-in policy retry scheduler re-pends eligible
+// service-owned pool tasks when due. Other task modes require an explicit retry.
+// Tasks without a policy keep legacy behavior (no automatic retry).
 func (s *TaskStore) FailTask(ctx context.Context, taskID, errorMsg string) error {
-	now := time.Now()
+	now := time.Now().UTC()
 
 	// Best-effort lookup of an attached RetryPolicy. If GetTask fails, fall
 	// back to the legacy update — losing the policy-driven reschedule is
@@ -467,7 +467,7 @@ func (s *TaskStore) FailTask(ctx context.Context, taskID, errorMsg string) error
 		// after this update is RetryCount + 1.
 		newCount := int32(task.RetryCount + 1)
 		if newCount < task.RetryPolicy.EffectiveMaxAttempts() {
-			t := ComputeNextRetryAt(task.RetryPolicy, int(newCount), nil)
+			t := ComputeNextRetryAt(task.RetryPolicy, int(newCount), nil).UTC()
 			nextRetryAt = &t
 		}
 	}
@@ -517,7 +517,7 @@ func (s *TaskStore) FailTask(ctx context.Context, taskID, errorMsg string) error
 
 // FailTaskWithRetry marks a task as failed and schedules a retry
 func (s *TaskStore) FailTaskWithRetry(ctx context.Context, taskID, errorType, errorMsg string, nextRetry *time.Time) error {
-	now := time.Now()
+	now := time.Now().UTC()
 	query := `
 		UPDATE tasks
 		SET status = 'failed',
@@ -549,9 +549,9 @@ func (s *TaskStore) CancelTask(ctx context.Context, taskID string) error {
 		UPDATE tasks
 		SET status = 'cancelled',
 			completed_at = $1,
-			error_type = 'CANCELLED',
+			next_retry_at = NULL, error_type = 'CANCELLED',
 			error_message = 'Task cancelled'
-		WHERE task_id = $2 AND status NOT IN ('completed', 'failed', 'cancelled', 'rejected', 'dlq')
+		WHERE task_id = $2 AND (status NOT IN ('completed', 'failed', 'cancelled', 'rejected', 'dlq') OR (status = 'failed' AND next_retry_at IS NOT NULL AND retry_policy_json IS NOT NULL AND retry_count < max_retries))
 	`
 	result, err := s.db.ExecContext(ctx, query, now, taskID)
 	if err != nil {
@@ -763,7 +763,7 @@ func (s *TaskStore) RescheduleTaskAt(ctx context.Context, taskID string, retryAt
 		SET next_retry_at = $1
 		WHERE task_id = $2 AND status = 'failed'
 	`
-	result, err := s.db.ExecContext(ctx, query, retryAt, taskID)
+	result, err := s.db.ExecContext(ctx, query, retryAt.UTC(), taskID)
 	if err != nil {
 		return err
 	}
@@ -2025,7 +2025,8 @@ func nullTime(t *time.Time) sql.NullTime {
 	if t == nil {
 		return sql.NullTime{Valid: false}
 	}
-	return sql.NullTime{Time: *t, Valid: true}
+	// Task timestamp columns are UTC timestamps without a time zone.
+	return sql.NullTime{Time: t.UTC(), Valid: true}
 }
 
 func nullInt64(i int64) sql.NullInt64 {

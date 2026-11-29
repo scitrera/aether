@@ -506,8 +506,8 @@ func (s *Store) CancelTask(ctx context.Context, taskID string) error {
 	nowStr := now()
 	result, err := s.db.ExecContext(ctx, `
 		UPDATE tasks
-		SET status = 'cancelled', completed_at = ?, error_type = 'CANCELLED', error_message = 'Task cancelled'
-		WHERE task_id = ? AND status NOT IN ('completed', 'failed', 'cancelled', 'rejected', 'dlq')
+		SET status = 'cancelled', completed_at = ?, next_retry_at = NULL, error_type = 'CANCELLED', error_message = 'Task cancelled'
+		WHERE task_id = ? AND (status NOT IN ('completed', 'failed', 'cancelled', 'rejected', 'dlq') OR (status = 'failed' AND next_retry_at IS NOT NULL AND retry_policy_json IS NOT NULL AND retry_count < max_retries))
 	`, nowStr, taskID)
 	if err != nil {
 		return err

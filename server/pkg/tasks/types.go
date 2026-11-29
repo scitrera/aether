@@ -228,8 +228,9 @@ type Task struct {
 	NextRetryAt *time.Time `json:"next_retry_at,omitempty"`
 
 	// RetryPolicy, when non-nil, is honored by FailTask: the store computes
-	// next_retry_at from the policy and re-pends the task (up to
-	// MaxAttempts). Persisted as JSON in retry_policy_json. Workers that
+	// next_retry_at from the policy. The opt-in scheduler re-pends eligible
+	// service-owned pool tasks, up to MaxAttempts. Persisted as JSON in
+	// retry_policy_json. Workers that
 	// need different semantics call RescheduleTaskAt explicitly.
 	RetryPolicy *RetryPolicy `json:"retry_policy,omitempty"`
 
