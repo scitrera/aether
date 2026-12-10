@@ -1682,11 +1682,15 @@ class BaseAsyncAetherClient:
                           parent_task_id: str = "",
                           required_downstream_authority_hops: int = 0,
                           target_offline_policy: int = TARGET_OFFLINE_UNSPECIFIED,
-                          authority_assignment: Optional[aether_pb2.TaskAuthorityAssignment] = None) -> None:
+                          authority_assignment: Optional[aether_pb2.TaskAuthorityAssignment] = None,
+                          idempotency_key: str = "",
+                          correlation_id: str = "") -> None:
         """
         Create a new task.
 
         Args:
+            idempotency_key: Stable gateway deduplication key for this operation.
+            correlation_id: Shared correlation identifier for related tasks.
             task_type: The type of task to create
             workspace: The workspace for the task
             target_agent_id: For TARGETED mode, the agent to assign to
@@ -1711,6 +1715,8 @@ class BaseAsyncAetherClient:
             assignment_mode = POOL
         req = aether_pb2.CreateTaskRequest(
             task_type=task_type,
+            idempotency_key=idempotency_key,
+            correlation_id=correlation_id,
             workspace=workspace,
             assignment_mode=assignment_mode,  # type: ignore[arg-type]
             target_agent_id=target_agent_id,
@@ -1747,7 +1753,9 @@ class BaseAsyncAetherClient:
                                parent_task_id: str = "",
                                required_downstream_authority_hops: int = 0,
                                target_offline_policy: int = TARGET_OFFLINE_UNSPECIFIED,
-                          authority_assignment: Optional[aether_pb2.TaskAuthorityAssignment] = None) -> Optional[aether_pb2.CreateTaskResponse]:
+                          authority_assignment: Optional[aether_pb2.TaskAuthorityAssignment] = None,
+                          idempotency_key: str = "",
+                          correlation_id: str = "") -> Optional[aether_pb2.CreateTaskResponse]:
         """
         Create a new task and wait for the server's response containing the task_id.
 
@@ -1756,6 +1764,8 @@ class BaseAsyncAetherClient:
         CreateTaskResponse from the server.
 
         Args:
+            idempotency_key: Stable gateway deduplication key for this operation.
+            correlation_id: Shared correlation identifier for related tasks.
             task_type: The type of task to create
             workspace: The workspace for the task
             target_agent_id: For TARGETED mode, the agent to assign to
@@ -1788,6 +1798,8 @@ class BaseAsyncAetherClient:
         request_id = str(uuid.uuid4())
         req = aether_pb2.CreateTaskRequest(
             task_type=task_type,
+            idempotency_key=idempotency_key,
+            correlation_id=correlation_id,
             workspace=workspace,
             assignment_mode=assignment_mode,  # type: ignore[arg-type]
             target_agent_id=target_agent_id,

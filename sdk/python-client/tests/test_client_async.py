@@ -2115,3 +2115,15 @@ class TestListenLoopErrorCorrelation:
         assert errors_received[0].code == "CONNECTION_ERROR"
         # Cleanup.
         fut.cancel()
+
+
+@pytest.mark.asyncio
+async def test_task_creation_preserves_idempotency_and_correlation():
+    client = BaseAsyncAetherClient()
+    for method in (client.create_task, client.create_task_sync):
+        kwargs = {"timeout": 0.01} if method == client.create_task_sync else {}
+        await method(task_type="example.delivery", workspace="_system",
+                     idempotency_key="delivery:123:1", correlation_id="123", **kwargs)
+        request = client._request_queue.get_nowait().create_task
+        assert request.idempotency_key == "delivery:123:1"
+        assert request.correlation_id == "123"
